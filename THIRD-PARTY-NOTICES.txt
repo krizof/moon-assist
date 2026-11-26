@@ -1,0 +1,8 @@
+MinHook and Hacker Disassembler Engine (HDE)
+Source: https://github.com/TsudaKageyu/minhook
+Bundled under src/minhook, src/include/MinHook.h and src/MinHook.h.
+The full BSD-style copyright notices, conditions and disclaimers are retained
+in src/minhook/LICENSE.txt and in the source headers.
+
+The MIT license at the project root applies to original Moon Assist code only.
+No Moon Sweepers game executables, assets, SDK assemblies or saves are included.
