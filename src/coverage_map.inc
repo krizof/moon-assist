@@ -7,7 +7,7 @@ static int*coverageIndices,coverageCount;
 static double coverageAt;
 static void (*texturePixels)(P,P,P),(*textureApply)(P,U8,U8,P);
 static P coverageMap(void){
- if(!world)return NULL;P regions=AT(P,world,2672),states=AT(P,world,2680);if(!regions||!states)return NULL;P centers=AT(P,regions,16);if(!centers)return NULL;int n=AT(int,centers,24);if(n<1||n>2000000||AT(int,states,24)!=n)return NULL;
+ if(!world)return NULL;P regions=AT(P,world,MW_Regions),states=AT(P,world,MW_regionStates);if(!regions||!states)return NULL;P centers=AT(P,regions,16);if(!centers)return NULL;int n=AT(int,centers,24);if(n<1||n>2000000||AT(int,states,24)!=n)return NULL;
  if(!coverageTexture){P c=findClass("UnityEngine","Texture2D"),pixelClass=findClass("UnityEngine","Color32");P(*alloc)(P)=(void*)GetProcAddress((HMODULE)base,"il2cpp_object_new");P(*arrayNew)(P,uintptr_t)=(void*)GetProcAddress((HMODULE)base,"il2cpp_array_new");void(*ctor)(P,int,int,P)=method(c,".ctor",2);texturePixels=method(c,"SetPixels32",1);textureApply=method(c,"Apply",2);if(!alloc||!arrayNew||!ctor||!texturePixels||!textureApply||!pixelClass)return NULL;
   P pixels=arrayNew(pixelClass,COVER_W*COVER_H),texture=alloc(c);if(!pixels||!texture)return NULL;uintptr_t ph=gcHandleNew(pixels,0),th=gcHandleNew(texture,0);(void)ph;(void)th;ctor(texture,COVER_W,COVER_H,NULL);coveragePixels=pixels;coverageTexture=texture;
  }

@@ -18,8 +18,8 @@ static void resetFullClean(void){
  fullCleanPollAt=fullCleanNextAt=fullCleanPrevious=fullCleanMs=fullCleanMaxMs=0;fullCleanReason="";
 }
 static int fullCleanArrays(P w,P *states,int *count){
- if(!w)return 0;P regions=AT(P,w,2672),s=AT(P,w,2680),remaining=AT(P,w,2704),gpu=AT(P,w,2792),single=AT(P,w,2800);
- if(!regions||!s||!remaining||!gpu||!single||!AT(P,w,368)||!AT(P,w,392))return 0;
+ if(!w)return 0;P regions=AT(P,w,MW_Regions),s=AT(P,w,MW_regionStates),remaining=AT(P,w,MW_regionRemaining),gpu=AT(P,w,MW_regionGpu),single=AT(P,w,MW_singleRegion);
+ if(!regions||!s||!remaining||!gpu||!single||!AT(P,w,MW_chunks)||!AT(P,w,MW_runtimeSurface))return 0;
  P centers=AT(P,regions,16);if(!centers)return 0;int n=AT(int,s,24);
  if(n<1||n>2000000||AT(int,centers,24)!=n||AT(int,remaining,24)!=n||AT(int,gpu,24)!=n||AT(int,single,24)<1)return 0;
  *states=s;*count=n;return 1;
@@ -28,6 +28,12 @@ static int fullCleanDirty(P states,int count){int n=0;for(int i=0;i<count;i++)n+
 static void fullCleanTick(P w){
  double t=now(),interval=fullCleanPrevious?t-fullCleanPrevious:1.0/60.0;fullCleanPrevious=t;
  if(fullCleanWorld&&fullCleanWorld!=w)resetFullClean();
+ if(!coopAllowsFullClean()){
+  fullCleanConfirm=0;
+  if(fullCleanState==FC_RUNNING){fullCleanState=FC_PAUSED;fullCleanReason="Пауза: полная очистка доступна только в одиночку";}
+  if(fullCleanCommand==1){fullCleanState=FC_ERROR;fullCleanReason="Очистка доступна на своей Луне без других игроков";}
+  fullCleanCommand=0;return;
+ }
  if(isLoading(NULL)||!inGame(NULL)){fullCleanCommand=0;fullCleanConfirm=0;return;}
  P states=NULL;int count=0;
  if(!fullCleanArrays(w,&states,&count)){

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <math.h>
 #include "MinHook.h"
+#include "build_profile.inc"
 
 // Moon Assist: exact-build native mod. All Unity/IL2CPP calls run on the game's thread.
 // Logistics and optional region completion are explicit. No direct achievement unlocks.
@@ -86,6 +87,7 @@ static int (*screenWidth)(P),(*screenHeight)(P);
 static double now(void){LARGE_INTEGER q;QueryPerformanceCounter(&q);return (double)q.QuadPart/frequency.QuadPart;}
 static void note(const char *fmt,...){if(!logfile)return;va_list ap;va_start(ap,fmt);fprintf(logfile,"[%.3f] ",now());vfprintf(logfile,fmt,ap);fputc('\n',logfile);fflush(logfile);va_end(ap);}
 #include "logistics.inc"
+#include "coop.inc"
 static float dot(V3 a,V3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static V3 scale(V3 a,float s){return (V3){a.x*s,a.y*s,a.z*s};}
 static V3 unit(V3 a){float n=sqrtf(dot(a,a));return n>0.0001f?scale(a,1/n):(V3){0,1,0};}
@@ -120,18 +122,18 @@ static int dictLayout(P dict,DictLayout *l){
  note("Dictionary stride=%d entries=%d count=%d key=%d value=%d hash=%d",l->stride,l->entries,l->count,l->key,l->value,l->hash);return 1;
 }
 static P depotRecord(P w,int id){
- P d=AT(P,w,600);if(!d)return NULL;static P klass,mi;static U8(*get)(P,int,P*,P);
+ P d=AT(P,w,MW_depots);if(!d)return NULL;static P klass,mi;static U8(*get)(P,int,P*,P);
  if(klass!=AT(P,d,0)){klass=AT(P,d,0);mi=classMethod(klass,"TryGetValue",2);get=mi?AT(P,mi,0):NULL;}
  if(get){P result=NULL;return get(d,id,&result,mi)?result:NULL;}
  if(!dictLayout(d,&depotsLayout))return NULL;P a=AT(P,d,depotsLayout.entries);int n=AT(int,d,depotsLayout.count);if(!a||n<0||n>AT(int,a,24))return NULL;for(int i=0;i<n;i++){U8 *e=(U8*)a+32+i*depotsLayout.stride;if(AT(int,e,depotsLayout.hash)>=0&&AT(int,e,depotsLayout.key)==id)return AT(P,e,depotsLayout.value);}return NULL;
 }
 static double fastKg(P w,int id,P mi){
- P d=AT(P,w,3496);if(!dictLayout(d,&storageLayout))return origKg(w,id,mi);
+ P d=AT(P,w,MW_vehicleStorage);if(!dictLayout(d,&storageLayout))return origKg(w,id,mi);
  P a=AT(P,d,storageLayout.entries);int n=AT(int,d,storageLayout.count);if(!a||n<0||n>AT(int,a,24))return origKg(w,id,mi);
  if(storageLayout.version<0)return origKg(w,id,mi);int version=AT(int,d,storageLayout.version);
  KgIndex *ix=&kgIndex[((unsigned)id*2654435761u)&(KG_SLOTS-1)];
  if(ix->dict!=d||ix->array!=a||ix->version!=version||ix->id!=id){
-  P p=cachedPrefix(AT(P,w,728),id,0,NULL);if(!p)return origKg(w,id,mi);int plen=AT(int,p,16);if(plen<0||plen>128)return origKg(w,id,mi);
+  P p=cachedPrefix(AT(P,w,MW_catcherPrefixes),id,0,NULL);if(!p)return origKg(w,id,mi);int plen=AT(int,p,16);if(plen<0||plen>128)return origKg(w,id,mi);
   ix->count=0;for(int i=0;i<n;i++){U8*e=(U8*)a+32+i*storageLayout.stride;if(AT(int,e,storageLayout.hash)<0)continue;P key=AT(P,e,storageLayout.key);if(key&&AT(int,key,16)>=plen&&!memcmp((U8*)key+20,(U8*)p+20,plen*2)){if(ix->count>=KG_PARTS){ix->dict=NULL;return origKg(w,id,mi);}ix->index[ix->count++]=i;}}
   ix->dict=d;ix->array=a;ix->version=version;ix->id=id;
  }
@@ -142,8 +144,9 @@ static double hookKg(P w,int id,P mi){if(!enabled||broken)return origKg(w,id,mi)
 static struct {P world;int signature,count,groupCount;double at;Spot spots[MAX_SPOTS];int groupOf[MAX_SPOTS];U8 outfeedKnown[MAX_SPOTS],outfeedExists[MAX_SPOTS];} cache;
 static Spot scratch[MAX_SPOTS];
 static float groupDistances[MAX_SPOTS];
-static Spot* getSpots(P w,int *n){P l=AT(P,w,720);if(!l)return NULL;*n=AT(int,l,24);P a=AT(P,l,16);if(!a||*n<0||*n>MAX_SPOTS||*n>AT(int,a,24))return NULL;return (Spot*)((U8*)a+32);}
+static Spot* getSpots(P w,int *n){P l=AT(P,w,MW_catcherSpots);if(!l)return NULL;*n=AT(int,l,24);P a=AT(P,l,16);if(!a||*n<0||*n>MAX_SPOTS||*n>AT(int,a,24))return NULL;return (Spot*)((U8*)a+32);}
 static void hookGather(P w,V3 *from,P mi){
+ if(!coopAllowsSearch()||!pointDistance||!gameTime){origGather(w,from,mi);return;}
  double start=now();gatherCalls++;int sig=signature(w,NULL),n=0;Spot *out=getSpots(w,&n);
  if(!enabled||broken||!out||cache.world!=w||cache.signature!=sig||cache.count!=n||now()-cache.at>2.0){
   double t=now();origGather(w,from,mi);originalMs+=(now()-t)*1000;out=getSpots(w,&n);
@@ -161,7 +164,7 @@ static void hookGather(P w,V3 *from,P mi){
   for(int i=0;i<n;i++)scratch[i].groupDistance=groupDistances[cache.groupOf[i]];
   int check=validate&&(checks<128||cacheHits%512==0);
   if(check){origGather(w,from,mi);out=getSpots(w,&n);checks++;for(int i=0;i<n;i++){Spot *a=&scratch[i],*b=&out[i];if(a->id!=b->id||a->group!=b->group||fabs(a->room-b->room)>0.0001||fabsf(a->distance-b->distance)>0.001f||fabsf(a->groupDistance-b->groupDistance)>0.001f||a->full!=b->full){broken=1;mismatches++;note("DISABLED: gather mismatch i=%d id=%d/%d group=%d/%d room=%.8f/%.8f distance=%.4f/%.4f full=%d/%d",i,a->id,b->id,a->group,b->group,a->room,b->room,a->distance,b->distance,a->full,b->full);break;}}}
-  if(!broken){memcpy(out,scratch,n*sizeof(Spot));AT(int,AT(P,w,720),28)++;cacheHits++;}
+  if(!broken){memcpy(out,scratch,n*sizeof(Spot));AT(int,AT(P,w,MW_catcherSpots),28)++;cacheHits++;}
  }
  gatherMs+=(now()-start)*1000;
 }
@@ -172,6 +175,7 @@ static int ranked[MAX_TARGETS];static V3 playerDirection;static float moonRadius
 static void choose(int kind,int cycle){targetKind=kind;int old=selected,best=-1;float distance=1e30f;for(int i=0;i<targetCount;i++){if(targets[i].raised||targets[i].kind!=kind)continue;if(cycle&&old>=0&&targets[i].distance<=targets[old].distance+0.001f)continue;if(targets[i].distance<distance){distance=targets[i].distance;best=i;}}if(best<0&&cycle){choose(kind,0);return;}selected=best;note("Selected target=%d kind=%d",selected,kind);}
 static int key(int code){static U8 held[256];SHORT state=GetAsyncKeyState(code);int down=(state&0x8000)!=0;int edge=(down&&!held[code])||((state&1)&&!held[code]);held[code]=down;return edge;}
 static void initUnity(void){
+ pointDistance=method(findClass("UnityEngine","Vector3"),"Distance",2);gameTime=method(findClass("UnityEngine","Time"),"get_time",0);
  P c=findClass("UnityEngine","Camera");cameraMain=method(c,"get_main",0);project=method(c,"WorldToScreenPoint",2);
  getTransform=method(findClass("UnityEngine","Component"),"get_transform",0);getPosition=method(findClass("UnityEngine","Transform"),"get_position",0);
  c=findClass("UnityEngine","GUI");guiLabel3=typedMethod(c,"Label",3,1,"System.String");guiColor=method(c,"set_color",1);guiSkin=method(c,"get_skin",0);
@@ -184,8 +188,8 @@ static void initUnity(void){
 }
 static void refreshTargets(void){
  if(!world||!guiReady||!walker)return;P transform=getTransform(walker,NULL);if(!transform)return;V3 pos=getPosition(transform,NULL);playerDirection=unit(pos);moonRadius=sqrtf(dot(pos,pos));
- P dd=AT(P,world,600);robotCount=0;if(dictLayout(dd,&depotsLayout)){P da=AT(P,dd,depotsLayout.entries);int dn=AT(int,dd,depotsLayout.count);if(da&&dn>=0&&dn<=AT(int,da,24))for(int j=0;j<dn;j++){U8*e=(U8*)da+32+j*depotsLayout.stride;if(AT(int,e,depotsLayout.hash)<0)continue;P rec=AT(P,e,depotsLayout.value);if(rec){int k=AT(int,rec,20);if(k==99||k==91||k==92)robotCount++;}}}
- P a=AT(P,world,2160);if(!a)return;int n=AT(int,a,24);if(n<0||n>MAX_TARGETS)return;
+ P dd=AT(P,world,MW_depots);robotCount=0;if(dictLayout(dd,&depotsLayout)){P da=AT(P,dd,depotsLayout.entries);int dn=AT(int,dd,depotsLayout.count);if(da&&dn>=0&&dn<=AT(int,da,24))for(int j=0;j<dn;j++){U8*e=(U8*)da+32+j*depotsLayout.stride;if(AT(int,e,depotsLayout.hash)<0)continue;P rec=AT(P,e,depotsLayout.value);if(rec){int k=AT(int,rec,20);if(k==99||k==91||k==92)robotCount++;}}}
+ P a=AT(P,world,MW_landmarks);if(!a)return;int n=AT(int,a,24);if(n<0||n>MAX_TARGETS)return;
  if(targetCount!=n){targetCount=n;for(int i=0;i<n;i++){P l=AT(P,a,32+i*8);targets[i].index=i;targets[i].kind=l?AT(U8,l,96):0;if(l)utf8(AT(P,l,24),targets[i].name,sizeof(targets[i].name));targets[i].direction=unit(landmarkDirection(world,i,NULL));}note("Loaded %d landmarks",n);}
  flagsFound=flagsTotal=sitesFound=sitesTotal=0;
  for(int i=0;i<n;i++){Target*t=&targets[i];t->raised=isRaised(world,i,NULL);float cosine=dot(playerDirection,t->direction);t->distance=acosf(fminf(1,fmaxf(-1,cosine)))*moonRadius;if(t->kind){sitesTotal++;sitesFound+=t->raised;}else{flagsTotal++;flagsFound+=t->raised;}ranked[i]=i;}
@@ -196,9 +200,15 @@ static void hookWalker(P s,P mi){walker=s;origWalker(s,mi);}
 #include "work_search.inc"
 #include "travel_search.inc"
 #include "full_clean.inc"
+static void invalidateWorldCaches(void){
+ cache.world=NULL;memset(kgIndex,0,sizeof(kgIndex));
+ sectorWorld=NULL;targetCount=0;selected=-1;refreshAt=0;
+ rateStart=rateAt=cleanRate=0;
+}
 static void hookDestroy(P s,P mi){if(world==s){resetFullClean();InterlockedExchange(&diagnosticActive,0);setAtlas(0);world=NULL;walker=NULL;sectorWorld=NULL;targetCount=0;selected=-1;cache.world=NULL;rateStart=0;rateAt=0;cleanRate=0;memset(kgIndex,0,sizeof(kgIndex));}origDestroy(s,mi);}
 static void hookUpdate(P s,P mi){
  initLogistics();
+ coopRefresh();
  world=s;double t=now();if(!fpsWindow)fpsWindow=t;fpsFrames++;if(t-fpsWindow>=1){fps=fpsFrames/(t-fpsWindow);fpsFrames=0;fpsWindow=t;}lastFrame=t;frames++;
  InterlockedExchange64(&frameHeartbeat,(LONG64)GetTickCount64());InterlockedExchange(&diagnosticStage,1);origUpdate(s,mi);InterlockedExchange(&diagnosticStage,2);
  if(!ready){ready=1;initUnity();note("World ready; optimization=%d",enabled);}
@@ -213,15 +223,15 @@ static void hookUpdate(P s,P mi){
    else if(backgroundAdjusted&&(!backgroundFullSpeed||!background)){if(!backgroundFullSpeed&&background&&limit==60)setFrameLimit(30,NULL);backgroundAdjusted=0;}
   }
  }
- if(!isLoading(NULL)&&t>=rateAt){rateAt=t+60;int sectors=AT(int,s,2848);if(rateStart&&sectors>=rateSectors)cleanRate=(sectors-rateSectors)*60.0/(t-rateStart);rateStart=t;rateSectors=sectors;}
- if(t>=logAt){logAt=t+10;note("BELTS calls=%llu total_ms=%.2f max_ms=%.2f multiplier=%.0f capacity_kg=%.0f active=%d",conveyorCalls,conveyorMs,conveyorMaxMs,conveyorMultiplier,catcherCapacity,logisticsActive);note("FLEET robots=%d search_calls=%llu search_ms=%.2f",robotCount,searchCalls,searchMs);note("TRAVEL calls=%llu checks=%llu fast_ms=%.2f original_check_ms=%.2f fast_check_ms=%.2f fallback=%llu disabled=%d",travelCalls,travelChecks,travelMs,travelOriginalMs,travelCheckedFastMs,travelFallbacks,travelBroken);note("METRICS fps=%.1f frames=%llu gather=%llu cache=%llu checks=%llu mismatches=%llu gather_ms=%.2f original_ms=%.2f landmarks=%d/%d flags=%d/%d sites=%d/%d queue=%d sectors=%d foreground=%d",fps,frames,gatherCalls,cacheHits,checks,mismatches,gatherMs,originalMs,AT(int,s,2216),targetCount,flagsFound,flagsTotal,sitesFound,sitesTotal,AT(int,s,1020),AT(int,s,2848),fgpid==GetCurrentProcessId());}
+ if(!isLoading(NULL)&&t>=rateAt){rateAt=t+60;int sectors=AT(int,s,MW_CompletedRegionCount);if(rateStart&&sectors>=rateSectors)cleanRate=(sectors-rateSectors)*60.0/(t-rateStart);rateStart=t;rateSectors=sectors;}
+ if(t>=logAt){logAt=t+10;note("BELTS calls=%llu total_ms=%.2f max_ms=%.2f multiplier=%.0f capacity_kg=%.0f active=%d",conveyorCalls,conveyorMs,conveyorMaxMs,conveyorMultiplier,catcherCapacity,logisticsActive);note("FLEET robots=%d search_calls=%llu search_ms=%.2f",robotCount,searchCalls,searchMs);note("TRAVEL calls=%llu checks=%llu fast_ms=%.2f original_check_ms=%.2f fast_check_ms=%.2f fallback=%llu disabled=%d",travelCalls,travelChecks,travelMs,travelOriginalMs,travelCheckedFastMs,travelFallbacks,travelBroken);note("METRICS fps=%.1f frames=%llu gather=%llu cache=%llu checks=%llu mismatches=%llu gather_ms=%.2f original_ms=%.2f landmarks=%d/%d flags=%d/%d sites=%d/%d queue=%d sectors=%d foreground=%d",fps,frames,gatherCalls,cacheHits,checks,mismatches,gatherMs,originalMs,AT(int,s,MW_RaisedLandmarkCount),targetCount,flagsFound,flagsTotal,sitesFound,sitesTotal,AT(int,s,MW_strokeCount),AT(int,s,MW_CompletedRegionCount),fgpid==GetCurrentProcessId());}
  InterlockedExchange(&diagnosticActive,!isLoading(NULL)&&inGame(NULL));InterlockedExchange(&diagnosticStage,0);InterlockedExchange64(&frameHeartbeat,(LONG64)GetTickCount64());
 }
 static void label(float x,float y,float w,const char*text){guiLabel((Rect){x,y,w,24},stringNew(text),NULL);}
 static void tint(float r,float g,float b){guiColor((Color){r,g,b,1},NULL);}
 
 #include "navigation.inc"
-static int hashOK(void){char path[MAX_PATH];snprintf(path,sizeof(path),"%sGameAssembly.dll",root);FILE*f=fopen(path,"rb");if(!f)return 0;BCRYPT_ALG_HANDLE alg=NULL;BCRYPT_HASH_HANDLE h=NULL;U8 digest[32],buf[65536];int ok=0;if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,NULL,0)<0)goto done;if(BCryptCreateHash(alg,&h,NULL,0,NULL,0,0)<0)goto done;size_t n;while((n=fread(buf,1,sizeof(buf),f)))if(BCryptHashData(h,buf,(ULONG)n,0)<0)goto done;if(BCryptFinishHash(h,digest,32,0)<0)goto done;char hex[65];for(int i=0;i<32;i++)sprintf(hex+i*2,"%02x",digest[i]);ok=!strcmp(hex,"106b28aa7deef1054639a5f48c2c3ae9623a309e0e49631d8b5dfa29a6d5b88f");note("GameAssembly SHA256=%s accepted=%d",hex,ok);done:if(h)BCryptDestroyHash(h);if(alg)BCryptCloseAlgorithmProvider(alg,0);fclose(f);return ok;}
+static int hashOK(void){char path[MAX_PATH];snprintf(path,sizeof(path),"%sGameAssembly.dll",root);FILE*f=fopen(path,"rb");if(!f)return 0;BCRYPT_ALG_HANDLE alg=NULL;BCRYPT_HASH_HANDLE h=NULL;U8 digest[32],buf[65536];int ok=0;if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,NULL,0)<0)goto done;if(BCryptCreateHash(alg,&h,NULL,0,NULL,0,0)<0)goto done;size_t n;while((n=fread(buf,1,sizeof(buf),f)))if(BCryptHashData(h,buf,(ULONG)n,0)<0)goto done;if(BCryptFinishHash(h,digest,32,0)<0)goto done;char hex[65];for(int i=0;i<32;i++)sprintf(hex+i*2,"%02x",digest[i]);ok=!strcmp(hex,GAME_ASSEMBLY_SHA256);note("GameAssembly SHA256=%s accepted=%d",hex,ok);done:if(h)BCryptDestroyHash(h);if(alg)BCryptCloseAlgorithmProvider(alg,0);fclose(f);return ok;}
 static int hook(unsigned rva,P replacement,P *original){MH_STATUS s=MH_CreateHook(base+rva,replacement,original);if(s!=MH_OK){note("Hook %x failed %d",rva,s);return 0;}MH_QueueEnableHook(base+rva);return 1;}
 static void captureHang(void){
  char helper[MAX_PATH],command[MAX_PATH+64];
@@ -241,15 +251,18 @@ static DWORD WINAPI boot(P unused){
  if(!hashOK()){note("Unsupported build: NO hooks installed");return 0;}
  for(int i=0;i<1200&&!base;i++){base=(U8*)GetModuleHandleA("GameAssembly.dll");if(!base)Sleep(50);}if(!base)return 0;
  API(stringNew,"string_new");API(classField,"class_get_field_from_name");API(fieldOffset,"field_get_offset");API(domainGet,"domain_get");API(assemblies,"domain_get_assemblies");API(assemblyImage,"assembly_get_image");API(classFromName,"class_from_name");API(classMethod,"class_get_method_from_name");API(methodName,"method_get_name");API(classMethods,"class_get_methods");API(methodParam,"method_get_param");API(typeName,"type_get_name");API(ilFree,"free");API(gcHandleNew,"gchandle_new");API(gcHandleFree,"gchandle_free");API(resolveIcall,"resolve_icall");
- signature=(void*)(base+0x829390);cachedPrefix=(void*)(base+0x73a910);booked=(void*)(base+0x7406e0);machineOutfeed=(void*)(base+0x78b270);pointDistance=(void*)(base+0x312bd0);gameTime=(void*)(base+0x1c2d940);landmarkDirection=(void*)(base+0x7840c0);isRaised=(void*)(base+0x780e50);
- isLoading=(void*)(base+0x5d38c0);inGame=(void*)(base+0x5d37c0);
- commitRegion=(void*)(base+0x749fc0);cleanIsGuest=(void*)(base+0x8387e0);
+ signature=(void*)(base+RVA_MoonWorld_get_StructureSignature);cachedPrefix=(void*)(base+RVA_MoonWorld_CachedPrefix);booked=(void*)(base+RVA_MoonWorld_CatchesBooked);machineOutfeed=(void*)(base+RVA_MoonWorld_MachineOutfeed);landmarkDirection=(void*)(base+RVA_MoonWorld_LandmarkDirection);isRaised=(void*)(base+RVA_MoonWorld_IsLandmarkRaised);
+ isLoading=(void*)(base+RVA_MoonSession_get_Loading);inGame=(void*)(base+RVA_MoonSession_get_InGame);
+ commitRegion=(void*)(base+RVA_MoonWorld_CommitRegion);cleanIsGuest=(void*)(base+RVA_MoonCrew_get_Joined);
+ coopJoined=cleanIsGuest;coopInLobby=(void*)(base+RVA_MoonSteamLobby_get_InLobby);coopIsHost=(void*)(base+RVA_MoonSteamLobby_get_IsHost);
+ coopMembers=(void*)(base+RVA_MoonSteamLobby_get_Members);
  if(MH_Initialize()!=MH_OK)return 0;
- int ok=hook(0x812d90,hookUpdate,(P*)&origUpdate)&&hook(0x79a990,hookDestroy,(P*)&origDestroy)&&hook(0x850b20,hookGui,(P*)&origGui)&&hook(0x6cc420,hookWalker,(P*)&origWalker)&&hook(0x774680,hookGather,(P*)&origGather)&&hook(0x73fc20,hookKg,(P*)&origKg)&&hook(0x6ce7b0,hookBlocked,(P*)&origBlocked)&&hook(0x6ce140,hookMenuBlocked,(P*)&origMenuBlocked)&&hook(0x5a84a0,hookNearestHex,(P*)&origNearestHex);
+ int ok=hook(RVA_MoonWorld_Update,hookUpdate,(P*)&origUpdate)&&hook(RVA_MoonWorld_OnDestroy,hookDestroy,(P*)&origDestroy)&&hook(RVA_MoonCrewSession_OnGUI,hookGui,(P*)&origGui)&&hook(RVA_MoonWalker_Update,hookWalker,(P*)&origWalker)&&hook(RVA_MoonWorld_GatherCatchers,hookGather,(P*)&origGather)&&hook(RVA_MoonWorld_CatcherKilograms,hookKg,(P*)&origKg)&&hook(RVA_MoonWalker_get_UIBlocked,hookBlocked,(P*)&origBlocked)&&hook(RVA_MoonWalker_get_MenuBlocked,hookMenuBlocked,(P*)&origMenuBlocked)&&hook(RVA_MoonRobotVacuum_NearestHex,hookNearestHex,(P*)&origNearestHex);
  travelEnabled=GetPrivateProfileIntA("Features","TravelSearch",1,ini);
  backgroundFullSpeed=GetPrivateProfileIntA("Features","BackgroundFullSpeed",1,ini);
- ok=ok&&hook(0x5bcfb0,hookTravelSearch,(P*)&origTravelSearch)&&hook(0x7f16b0,hookConveyors,(P*)&origConveyors);
- if(ok){MH_STATUS st=MH_ApplyQueued();note("Moon Assist 0.8.0; hooks enabled status=%d",st);if(st==MH_OK){ULONGLONG reported=0;int captured=0;for(;;){Sleep(1000);ULONGLONG tick=GetTickCount64(),beat=(ULONGLONG)InterlockedCompareExchange64(&frameHeartbeat,0,0);if(InterlockedCompareExchange(&diagnosticActive,0,0)&&beat&&tick-beat>15000&&tick-reported>30000){reported=tick;note("WATCHDOG: no world frame for %llu ms; stage=%ld (0=outside World.Update, 1=game World.Update, 2=mod post-update). No recovery forced.",tick-beat,InterlockedCompareExchange(&diagnosticStage,0,0));if(!captured){captured=1;captureHang();}}}}}else{note("Incomplete setup: NO hooks enabled");MH_Uninitialize();}return 0;
+ ok=ok&&hook(RVA_MoonRobotTravel_Search,hookTravelSearch,(P*)&origTravelSearch)&&hook(RVA_MoonWorld_StepConveyors,hookConveyors,(P*)&origConveyors);
+ ok=ok&&hook(RVA_MoonCrewSession_Update,hookCrewUpdate,(P*)&origCrewUpdate);
+ if(ok){MH_STATUS st=MH_ApplyQueued();note("Moon Assist 0.9.0; hooks enabled status=%d",st);if(st==MH_OK){ULONGLONG reported=0;int captured=0;for(;;){Sleep(1000);ULONGLONG tick=GetTickCount64(),beat=(ULONGLONG)InterlockedCompareExchange64(&frameHeartbeat,0,0);if(InterlockedCompareExchange(&diagnosticActive,0,0)&&beat&&tick-beat>15000&&tick-reported>30000){reported=tick;note("WATCHDOG: no world frame for %llu ms; stage=%ld (0=outside World.Update, 1=game World.Update, 2=mod post-update). No recovery forced.",tick-beat,InterlockedCompareExchange(&diagnosticStage,0,0));if(!captured){captured=1;captureHang();}}}}}else{note("Incomplete setup: NO hooks enabled");MH_Uninitialize();}return 0;
 }
 
 // Forward the standard Windows version API to the actual system library.

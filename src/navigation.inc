@@ -17,7 +17,7 @@ static const float ranges[3]={500,1500,3500};
 static V3 cross(V3 a,V3 b){return (V3){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static void saveOption(const char*keyName,int value){char b[16];snprintf(b,sizeof(b),"%d",value);WritePrivateProfileStringA("Features",keyName,b,ini);}
 static void initNav(void){
- loadingScreen=(void*)(base+0x425310);
+ loadingScreen=(void*)(base+RVA_MoonLoadingScreen_get_Active);
  P c=findClass("UnityEngine","GUI");drawTexture=method(c,"DrawTexture",2);roundTexture=typedMethod(c,"DrawTexture",8,6,"System.Single");
  whiteTexture=method(findClass("UnityEngine","Texture2D"),"get_whiteTexture",0);
  c=findClass("UnityEngine","Event");currentEvent=method(c,"get_current",0);eventType=method(c,"get_type",0);eventButton=method(c,"get_button",0);eventMouse=method(c,"get_mousePosition",0);eventUse=method(c,"Use",0);
@@ -74,7 +74,7 @@ static void radar(int width){
 static void atlas(int width,int height){
  float w=fminf(1180,width-48),h=fminf(710,height-80),x=(width-w)/2,y=(height-h)/2;char b[400];
  fill((Rect){0,0,width,height},(Color){.02f,.015f,.03f,.8f});rounded((Rect){x-2,y-2,w+4,h+4},EDGE,14);rounded((Rect){x,y,w,h},BG,12);hazard(x+8,y+15,h-30);
- txt(x+28,y+20,500,"ЛУННЫЙ АТЛАС",TEXT,2);txt(x+29,y+58,620,"MOON ASSIST   /   ЭКСПЕДИЦИЯ ДО ПОСЛЕДНЕГО ФЛАГА",MUTED,0);
+ txt(x+28,y+20,500,"ЛУННЫЙ АТЛАС",TEXT,2);snprintf(b,sizeof(b),"MOON ASSIST   /   %s",coopLabel());txt(x+29,y+58,620,b,MUTED,0);
  if(button((Rect){x+w-154,y+24,126,36},"Закрыть · F5",0))setAtlas(0);
  if(button((Rect){x+w-350,y+24,182,36},fullCleanPanel?"Вернуться к атласу":"Полная очистка",fullCleanPanel)){fullCleanPanel=!fullCleanPanel;fullCleanConfirm=0;fullCleanPollAt=0;}
  if(fullCleanPanel){drawFullClean(x,y,w,h);return;}
@@ -88,11 +88,12 @@ static void atlas(int width,int height){
  if(button((Rect){left,top+302,side,36},autoNext?"Автовыбор следующей: ВКЛ":"Автовыбор следующей: ВЫКЛ",autoNext))autoNext=!autoNext;
  if(button((Rect){left,top+348,134,36},"Мини-карта",miniMap)){miniMap=!miniMap;saveOption("MiniMap",miniMap);}
  if(button((Rect){left+142,top+348,134,36},"Маркеры мира",showMarkers)){showMarkers=!showMarkers;saveOption("Markers",showMarkers);}
- if(button((Rect){left,top+394,side,36},enabled?"Оптимизация роботов: ВКЛ":"Оптимизация роботов: ВЫКЛ",enabled)){enabled=!enabled;cache.world=NULL;saveOption("Optimization",enabled);note("Optimization enabled=%d",enabled);}
+ if(button((Rect){left,top+394,side,36},coopAllowsSearch()?(enabled?"Оптимизация роботов: ВКЛ":"Оптимизация роботов: ВЫКЛ"):"Роботы: управляет хост",enabled&&coopAllowsSearch())&&coopAllowsSearch()){enabled=!enabled;cache.world=NULL;saveOption("Optimization",enabled);note("Optimization enabled=%d",enabled);}
  if(button((Rect){left,top+440,side,36},backgroundFullSpeed?"Работа в фоне: до 60 FPS":"Работа в фоне: как в игре",backgroundFullSpeed)){backgroundFullSpeed=!backgroundFullSpeed;saveOption("BackgroundFullSpeed",backgroundFullSpeed);}
  snprintf(b,sizeof(b),"%d роботов / доков  ·  %.0f FPS",robotCount,fps);txt(left,top+490,side,b,TEXT,0);snprintf(b,sizeof(b),"Очистка: %.0f секторов / мин",cleanRate);txt(left,top+514,side,b,MUTED,0);
  snprintf(b,sizeof(b),"Ловцы: %.0f кг · Ленты: x%.0f",catcherCapacity,conveyorMultiplier);txt(left,top+538,side,b,logisticsActive?CYAN:MUTED,0);
- if(broken)txt(left,top+562,side,"Проверка: используется оригинал",AMBER,0);
+ if(!coopSoloExtras(coopRole))txt(left,top+562,side,"Логистика: параметры игры",MUTED,0);
+ else if(broken)txt(left,top+562,side,"Проверка: используется оригинал",AMBER,0);
  float bw=(mapW-18)/3;const char*names[3]={"Все находки","Флаги","Места"};for(int j=0;j<3;j++)if(button((Rect){mapX+j*(bw+9),top,bw,36},names[j],mapFilter==j))mapFilter=j;
  Rect map={mapX,top+58,mapW,h-252};card(map);
  P coverage=coverageMap();if(coverage){guiColor((Color){1,1,1,1},NULL);drawTexture((Rect){map.x+2,map.y+2,map.w-4,map.h-4},coverage,NULL);}

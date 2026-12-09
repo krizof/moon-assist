@@ -3,14 +3,14 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $releaseFiles = @(
     'version.dll','MoonAssist.Diagnostics.exe','MoonAssist.ini',
     'Install.ps1','Uninstall.ps1','README.md','README.ru.md','VALIDATION.md',
-    'CHANGELOG.md','LICENSE','THIRD-PARTY-NOTICES.txt','src/minhook/LICENSE.txt'
+    'CHANGELOG.md','VERSION','COOP.md','Check-Compatibility.ps1','LICENSE','THIRD-PARTY-NOTICES.txt','src/minhook/LICENSE.txt'
 )
 foreach ($name in $releaseFiles) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing release file: $name" }
 }
 $dist = Join-Path $PSScriptRoot 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
-$zipPath = Join-Path $dist 'MoonAssist-0.8.0-windows-x64.zip'
+$zipPath = Join-Path $dist 'MoonAssist-0.9.0-windows-x64.zip'
 if (Test-Path -LiteralPath $zipPath) { throw 'Release ZIP already exists. Move it aside before repackaging.' }
 $zip = [IO.Compression.ZipFile]::Open($zipPath,[IO.Compression.ZipArchiveMode]::Create)
 try {

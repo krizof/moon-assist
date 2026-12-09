@@ -8,8 +8,8 @@ $GameDirectory = (Resolve-Path -LiteralPath $GameDirectory).Path
 $gameExe = Join-Path $GameDirectory 'MoonSweepers.exe'
 if (Get-Process MoonSweepers -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $gameExe }) { throw 'Close this Moon Sweepers installation before installing.' }
 $assembly = Join-Path $GameDirectory 'GameAssembly.dll'
-if ((Get-FileHash -LiteralPath $assembly -Algorithm SHA256).Hash -ne '106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F') {
-    throw 'Unsupported game build. This release is for Moon Sweepers 1.0.6 build 26682829 only.'
+if ((Get-FileHash -LiteralPath $assembly -Algorithm SHA256).Hash -ne 'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59') {
+    throw 'Unsupported game build. This release is for Moon Sweepers 1.0.7 build 27085255 only.'
 }
 $dll = Join-Path $GameDirectory 'version.dll'
 $marker = Join-Path $GameDirectory 'MoonAssist.installed.json'
@@ -44,5 +44,5 @@ else { $bootText = $bootText.TrimEnd() + "`r`nforce-d3d11-bitblt-model=1`r`n" }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'version.dll') -Destination $dll -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MoonAssist.ini') -Destination (Join-Path $GameDirectory 'MoonAssist.ini') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MoonAssist.Diagnostics.exe') -Destination $helper -Force
-@{Version='0.8.0'; DllSha256=(Get-FileHash -LiteralPath $dll).Hash; HelperSha256=(Get-FileHash -LiteralPath $helper).Hash; Backup=$backup; Installed=(Get-Date).ToString('o'); BootConfigBackup=$bootBackup; BootConfigSha256=(Get-FileHash -LiteralPath $boot).Hash} | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding UTF8
+@{Version='0.9.0'; DllSha256=(Get-FileHash -LiteralPath $dll).Hash; HelperSha256=(Get-FileHash -LiteralPath $helper).Hash; Backup=$backup; Installed=(Get-Date).ToString('o'); BootConfigBackup=$bootBackup; BootConfigSha256=(Get-FileHash -LiteralPath $boot).Hash} | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding UTF8
 Write-Output "Moon Assist installed. Save backup: $backup"

@@ -3,10 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include "../src/build_profile.inc"
 typedef void *P;typedef unsigned char U8;
 #define AT(T,p,o) (*(T*)((U8*)(p)+(o)))
 static double clockTime=1,commitCost=0.0001;
-static int loading,lobby,failedCommit,calls;
+static int loading,lobby,failedCommit,calls,coopAllowed=1;
+static int coopAllowsFullClean(void){return coopAllowed;}
 static U8 load(P p){(void)p;return loading;}
 static U8 playing(P p){(void)p;return 1;}
 static U8 network(P p){(void)p;return lobby;}
@@ -21,10 +23,10 @@ static void commit(P world,int i,U8 empty,P player,U8 skipPay,P method){
 }
 static void fresh(int count){
  resetFullClean();memset(w,0,sizeof(w));memset(states,0,sizeof(states));
- AT(P,w,2672)=regions;AT(P,w,2680)=states;AT(P,w,2704)=remaining;AT(P,w,2792)=gpu;AT(P,w,2800)=single;
- AT(P,w,368)=w;AT(P,w,392)=w;AT(P,regions,16)=centers;
+ AT(P,w,MW_Regions)=regions;AT(P,w,MW_regionStates)=states;AT(P,w,MW_regionRemaining)=remaining;AT(P,w,MW_regionGpu)=gpu;AT(P,w,MW_singleRegion)=single;
+ AT(P,w,MW_chunks)=w;AT(P,w,MW_runtimeSurface)=w;AT(P,regions,16)=centers;
  AT(int,states,24)=AT(int,centers,24)=AT(int,remaining,24)=AT(int,gpu,24)=count;AT(int,single,24)=1;
- calls=loading=lobby=failedCommit=0;commitCost=0.0001;commitRegion=commit;cleanIsGuest=network;clockTime+=1;
+ calls=loading=lobby=failedCommit=0;coopAllowed=1;commitCost=0.0001;commitRegion=commit;cleanIsGuest=network;clockTime+=1;
 }
 static void frame(void){clockTime+=1.0/60.0;fullCleanTick(w);}
 int main(void){
@@ -36,6 +38,10 @@ int main(void){
  before=calls;clockTime+=1;fullCleanTick(w);assert(calls==before);
  lobby=1;clockTime+=1;frame();assert(fullCleanState==FC_PAUSED&&calls==before);
  fresh(4096);lobby=1;fullCleanCommand=1;frame();assert(calls==0&&fullCleanState==FC_ERROR);
+ fresh(4096);coopAllowed=0;fullCleanCommand=1;frame();assert(calls==0&&fullCleanState==FC_ERROR);
+ fresh(4096);fullCleanCommand=1;frame();before=calls;coopAllowed=0;frame();assert(calls==before&&fullCleanState==FC_PAUSED);
+ coopAllowed=1;for(int i=0;i<100;i++)frame();assert(calls==before&&fullCleanState==FC_PAUSED);
+ fullCleanCommand=1;frame();assert(calls>before&&fullCleanState==FC_RUNNING);
  fresh(4096);loading=1;fullCleanCommand=1;frame();loading=0;frame();assert(calls==0&&fullCleanState==FC_IDLE);
  fresh(4096);AT(int,gpu,24)=1;fullCleanCommand=1;frame();assert(calls==0);
  fresh(4096);failedCommit=1;fullCleanCommand=1;frame();assert(calls==1&&fullCleanState==FC_ERROR&&fullCleanCursor==0);frame();assert(calls==1);

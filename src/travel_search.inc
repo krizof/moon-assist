@@ -14,7 +14,7 @@ static int travelScratch(int count){
  travelCost=c;travelCame=f;travelSeen=s;travelHeap=h;travelCapacity=count;return 1;
 }
 static U8 hookTravelSearch(int start,int goal,int width,int height,P mi){
- if(!enabled||broken||!travelEnabled||travelBroken||!ready)return origTravelSearch(start,goal,width,height,mi);
+ if(!coopAllowsSearch()||!enabled||broken||!travelEnabled||travelBroken||!ready)return origTravelSearch(start,goal,width,height,mi);
  if(!travelClass){
   travelClass=findClass("MoonCleaners","MoonRobotTravel");
   staticFieldGet=(void*)GetProcAddress((HMODULE)base,"il2cpp_field_static_get_value");

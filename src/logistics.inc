@@ -4,6 +4,8 @@
 static double catcherCapacity=100.0;
 static float conveyorMultiplier=1.0f;
 static int logisticsInitialized,logisticsActive;
+static double logisticsSoloCapacity=100000000.0;
+static float logisticsSoloMultiplier=20.0f;
 static void (*origConveyors)(P,float,P);
 static uint64_t conveyorCalls;
 static double conveyorMs,conveyorMaxMs;
@@ -32,8 +34,10 @@ static U8 *allocateLogisticsValues(void){
 }
 static void initLogistics(void){
  if(logisticsInitialized)return;logisticsInitialized=1;
- double capacity=logisticsOption("CatcherCapacityKg",100000000.0,100.0,100000000.0);
- float multiplier=(float)logisticsOption("ConveyorSpeedMultiplier",20.0,1.0,20.0);
+ logisticsSoloCapacity=logisticsOption("CatcherCapacityKg",100000000.0,100.0,100000000.0);
+ logisticsSoloMultiplier=(float)logisticsOption("ConveyorSpeedMultiplier",20.0,1.0,20.0);
+ // Neutral until ownership and lobby state have been read on the game thread.
+ double capacity=100.0;float multiplier=1.0f;
  const int count=sizeof(logisticsOperands)/sizeof(logisticsOperands[0]);
  // Validate the entire set before modifying any instruction.
  for(int i=0;i<count;i++){const LogisticsOperand *op=&logisticsOperands[i];
@@ -73,6 +77,22 @@ static void initLogistics(void){
  }
  logisticsValues=values;catcherCapacity=capacity;conveyorMultiplier=multiplier;logisticsActive=1;
  note("LOGISTICS active capacity_kg=%.0f conveyor_multiplier=%.0f speed_mps=%.6f operands=%d; original simulation pass count",catcherCapacity,conveyorMultiplier,AT(float,values,32),count);
+}
+static int setLogisticsSolo(int solo){
+ if(!logisticsActive)return 0;
+ double capacity=solo?logisticsSoloCapacity:100.0;
+ float multiplier=solo?logisticsSoloMultiplier:1.0f;
+ if(catcherCapacity==capacity&&conveyorMultiplier==multiplier)return 1;
+ DWORD old;
+ if(!VirtualProtect(logisticsValues,4096,PAGE_READWRITE,&old)){
+  note("COOP ERROR: unable to change logistics parameters; effective capacity=%.0f speed=%.0f",catcherCapacity,conveyorMultiplier);return 0;
+ }
+ AT(double,logisticsValues,0)=capacity;AT(double,logisticsValues,16)=capacity-0.000001;
+ AT(float,logisticsValues,32)=1.1f*multiplier;
+ catcherCapacity=capacity;conveyorMultiplier=multiplier;
+ DWORD ignored;if(!VirtualProtect(logisticsValues,4096,old,&ignored))note("Logistics parameter protection restore failed");
+ note("LOGISTICS mode=%s capacity_kg=%.0f conveyor_multiplier=%.0f",solo?"solo":"compatible",capacity,multiplier);
+ return 1;
 }
 static void hookConveyors(P w,float dt,P mi){
  double start=now();origConveyors(w,dt,mi);double elapsed=(now()-start)*1000.0;

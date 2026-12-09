@@ -1,17 +1,18 @@
 # Moon Assist
 
+
 An experimental Windows x64 mod for **Moon Sweepers**: navigation, large robot fleets, configurable logistics, and an optional full-Moon cleanup mode.
 
 [Русская инструкция](README.ru.md) · [Download builds](https://github.com/krizof/moon-assist/releases) · [Report an issue](https://github.com/krizof/moon-assist/issues)
 
 ## Compatibility
 
-**Only Moon Sweepers 1.0.6, Steam build 26682829, Windows x64** is supported. This is a build-specific native mod, not a general Unity plugin. It is not a claim of compatibility with the newest Steam update.
+**Only Moon Sweepers 1.0.7, Steam build 27085255, Windows x64** is supported. This is a build-specific native mod, not a general Unity plugin. It is not a claim of compatibility with the newest Steam update.
 
 Supported `GameAssembly.dll` SHA-256:
 
 ```text
-106b28aa7deef1054639a5f48c2c3ae9623a309e0e49631d8b5dfa29a6d5b88f
+f76bd4f373cce1a0cbfd9776aec62c4cc3f81db83aa64f4f889023c014744e59
 ```
 
 The installer and mod reject other builds. Do not bypass the hash check. There is no BepInEx dependency. The interface is currently in Russian.
@@ -23,15 +24,21 @@ The installer and mod reject other builds. Do not bypass the hash check. There i
 - Background frame limit raised from 30 to 60 when applicable; configurable in F5.
 - Capsule catcher capacity: **100,000,000 kg** by default, including existing catchers.
 - Conveyor movement: **20×** by default, with matching tread animation and surface speed. Junctions, blocked outputs and machine emission rates still limit throughput.
-- Manual, pausable full-Moon cleanup, processed in bounded batches. Available to the world owner; disabled for a guest in someone else's world.
+- Manual, pausable full-Moon cleanup, processed in bounded batches. Available on your own world while playing alone; pauses when another player joins.
 - A D3D11 BitBlt presentation workaround and local hang diagnostics.
 
 There is **no achievement-unlock button or achievement-counter editing**. Full cleanup still uses game progression events and may cause normal rewards or achievements. Saves, logs, account statistics, private test history and game binaries are not distributed.
 
+## Cooperative play
+
+Install on the **host** for robot simulation optimizations. Guests may install it for their own mini-map, atlas and markers. Unmodded friends can use normal game networking; no mod-specific packets or permissions bypass are added.
+
+With multiple players present, the mod automatically uses vanilla **100 kg / 1x** logistics and disables full cleanup. Configured **100,000,000 kg / 20x** settings remain available when alone. A solo Steam lobby is treated as solo. Four-PC multiplayer performance has not been measured. [Details and limits](COOP.md).
+
 ## Install
 
 1. Close the game. In Steam, open **Properties → Installed Files → Browse** and note the folder containing `MoonSweepers.exe`.
-2. Download `MoonAssist-0.8.0-windows-x64.zip` from [Releases](https://github.com/krizof/moon-assist/releases). Use this asset, not the automatic **Source code** ZIP.
+2. Download `MoonAssist-0.9.0-windows-x64.zip` from [Releases](https://github.com/krizof/moon-assist/releases). Use this asset, not the automatic **Source code** ZIP.
 3. Extract the ZIP to a permanent writable folder. Keep that folder: the installer stores backups there.
 4. Open PowerShell in the extracted folder and run:
 
@@ -42,7 +49,7 @@ There is **no achievement-unlock button or achievement-counter editing**. Full c
    Replace the game path if your Steam library is elsewhere. `Bypass` applies only to this PowerShell process; it does not change the machine's execution policy. If writing to the game folder is denied, run PowerShell as administrator and repeat the same command.
 
 5. In Steam **Properties → General → Launch Options**, add `-force-d3d11` without removing other options you use.
-6. Launch the game, load a save, and press **F5**. The atlas should appear. `MoonAssist.log` next to the game executable should contain `Moon Assist 0.8.0` and `hooks enabled status=0`.
+6. Launch the game, load a save, and press **F5**. The atlas should appear. `MoonAssist.log` next to the game executable should contain `Moon Assist 0.9.0` and `hooks enabled status=0`.
 
 The installer backs up `MoonSessions` and `Backups` from `%USERPROFILE%\AppData\LocalLow\DragDropGames\MoonSweepers`, existing mod files and `boot.config`. It adds `force-d3d11-bitblt-model=1` to `boot.config` and installs `version.dll`, `MoonAssist.ini` and `MoonAssist.Diagnostics.exe`. It refuses an unrecognized existing `version.dll` instead of replacing another mod. `GameAssembly.dll` and `UnityPlayer.dll` on disk are not modified.
 

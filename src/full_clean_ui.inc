@@ -13,6 +13,9 @@ static void drawFullClean(float x,float y,float w,float h){
  const char *status=fullCleanState==FC_RUNNING?"ОЧИСТКА ИДЁТ":fullCleanState==FC_PAUSED?"НА ПАУЗЕ":fullCleanState==FC_DONE?"ЛУНА ОЧИЩЕНА":fullCleanState==FC_ERROR?"ОЧИСТКА ОСТАНОВЛЕНА":"РЕЖИМ ВЫКЛЮЧЕН";
  txt(left,top+267,inner,status,fullCleanState==FC_RUNNING?CYAN:TEXT,1);
  if(fullCleanReason[0])txt(left,top+297,inner,fullCleanReason,AMBER,0);
+ if(!coopAllowsFullClean()){
+  txt(left,top+340,inner,"Полная очистка доступна на своей Луне, пока играешь один. Запуск — вручную.",AMBER,0);return;
+ }
  if(fullCleanState==FC_RUNNING){
   if(button((Rect){left,top+340,230,42},"Пауза",1)){fullCleanCommand=2;fullCleanConfirm=0;}
  }else if(fullCleanState!=FC_DONE){
