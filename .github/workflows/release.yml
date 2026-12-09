@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
-          if ($version -notmatch '^d+.d+.d+$') { throw 'Invalid release version' }
+          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+$') { throw 'Invalid release version' }
           $tag = "v$version"
           gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) { Write-Output 'This version already exists; assets are not overwritten.'; exit 0 }
